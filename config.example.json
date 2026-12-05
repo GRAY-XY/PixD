@@ -1,0 +1,18 @@
+{
+  "bind_host": "0.0.0.0",
+  "bind_port": 8766,
+  "download_root": "/srv/pixiv-downloader/downloads",
+  "state_root": "/var/lib/pixiv-downloader",
+  "cookie_file": "/etc/pixiv-downloader/cookie.txt",
+  "api_token_file": "/etc/pixiv-downloader/api-token",
+  "console_auth_file": "/etc/pixiv-downloader/console-auth.json",
+  "proxy_url": "http://127.0.0.1:7890",
+  "proxy_state_url": "http://127.0.0.1:8765/api/v1/status",
+  "controller_url": "http://127.0.0.1:9090",
+  "health_url": "https://www.pixiv.net/",
+  "max_attempts": 5,
+  "retry_delays_seconds": [2, 5, 10, 15],
+  "request_timeout_seconds": 30,
+  "max_jobs": 500,
+  "web_root": "/opt/pixiv-downloader/web"
+}

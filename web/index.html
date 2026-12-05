@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="dark">
+    <title>PixD · PX Archive</title>
+    <link rel="stylesheet" href="/style.css">
+  </head>
+  <body>
+    <div class="ambient ambient-a"></div>
+    <div class="ambient ambient-b"></div>
+
+    <section id="authGate" class="auth-gate">
+      <div class="auth-card panel">
+        <div class="eyebrow">PIXD / PX ARCHIVE</div>
+        <h1>PX Archive</h1>
+        <p class="lede">Pixiv 漫画下载与 PDF 归档台</p>
+        <form id="loginForm" class="token-form">
+          <label for="usernameInput">控制台账号</label>
+          <input id="usernameInput" type="text" autocomplete="username" spellcheck="false" placeholder="输入账号" required>
+          <label for="passwordInput">控制台密码</label>
+          <input id="passwordInput" type="password" autocomplete="current-password" spellcheck="false" placeholder="输入密码" required>
+          <button type="submit" class="primary">进入控制台</button>
+        </form>
+        <p id="authMessage" class="message" aria-live="polite"></p>
+        <p class="microcopy">登录凭据只用于本次验证，不会保存在浏览器。登录会话最长持续 12 小时，服务重启后自动失效。</p>
+      </div>
+      <button id="passcodeLoginBtn" class="passcode-login-button" type="button" aria-haspopup="dialog" aria-controls="passcodeDialog">口令登录</button>
+    </section>
+
+    <main id="app" class="shell hidden">
+      <header class="topbar">
+        <div>
+          <div class="eyebrow">RASPBERRY PI 4B / LAN CONSOLE</div>
+          <div class="brand-row">
+            <h1>PX Archive</h1>
+            <span id="serviceBadge" class="badge neutral">连接中</span>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <button id="appearanceBtn" class="ghost" type="button">背景设置</button>
+          <button id="forgetTokenBtn" class="ghost" type="button">退出</button>
+        </div>
+      </header>
+
+      <div class="workspace-toolbar" role="group" aria-label="书架侧栏">
+        <button id="operationsSidebarToggle" class="small-button sidebar-toggle" type="button" aria-controls="operationsSidebar" aria-expanded="false">
+          <span class="sidebar-toggle-icon" aria-hidden="true"></span>操作栏
+        </button>
+        <button id="tagsSidebarToggle" class="small-button sidebar-toggle sidebar-toggle-right" type="button" aria-controls="tagsSidebar" aria-expanded="false">
+          标签栏<span class="sidebar-toggle-icon" aria-hidden="true"></span>
+        </button>
+      </div>
+
+      <div id="workspace" class="workspace">
+        <div id="operationsSidebarSlot" class="workspace-slot workspace-slot-left hidden">
+          <aside id="operationsSidebar" class="workspace-sidebar operations-sidebar panel" aria-labelledby="operationsSidebarTitle">
+            <header class="sidebar-heading">
+              <h2 id="operationsSidebarTitle">操作栏</h2>
+              <button id="operationsSidebarClose" class="icon-button" type="button" aria-label="收起操作栏">收起</button>
+            </header>
+            <section class="status-grid" aria-label="服务状态">
+              <article class="status-card">
+                <span class="status-label">代理链路</span>
+                <strong id="proxyState">--</strong>
+                <span id="proxyDetail" class="status-detail">等待状态</span>
+              </article>
+              <article class="status-card">
+                <span class="status-label">Pixiv 会话</span>
+                <strong id="authState" aria-live="polite">--</strong>
+                <span id="authDetail" class="status-detail">尚未检测</span>
+                <button id="refreshPixivStatusBtn" class="small-button status-refresh" type="button">刷新登录状态</button>
+              </article>
+              <article class="status-card">
+                <span class="status-label">队列</span>
+                <strong id="queueDepth">0</strong>
+                <span id="queueDetail" class="status-detail">没有等待任务</span>
+              </article>
+              <article class="status-card">
+                <span class="status-label">作品书架</span>
+                <strong id="workCount">0</strong>
+                <span id="workDetail" class="status-detail">正在读取书架</span>
+              </article>
+            </section>
+
+            <section class="download-panel sidebar-section">
+              <div class="section-copy">
+                <div class="eyebrow">NEW DOWNLOAD</div>
+                <h3>添加作品</h3>
+                <p>输入 Pixiv 链接或数字 ID，下载后自动合成为 PDF。</p>
+              </div>
+              <form id="downloadForm" class="download-form">
+                <label class="sr-only" for="artworkInput">Pixiv 作品链接或 ID</label>
+                <input id="artworkInput" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="Pixiv 作品链接或 ID" required>
+                <button id="submitDownloadBtn" type="submit" class="primary">加入队列</button>
+              </form>
+              <p id="downloadMessage" class="message" aria-live="polite"></p>
+            </section>
+
+            <section class="upload-panel sidebar-section">
+              <div class="section-copy">
+                <div class="eyebrow">LOCAL IMPORT</div>
+                <h3>上传 PDF</h3>
+                <p>可一次上传多个，单个文件最大 512 MB。</p>
+              </div>
+              <div id="uploadDropzone" class="upload-dropzone">
+                <p class="upload-drop-hint">拖入 PDF 或选择文件</p>
+                <form id="uploadForm" class="upload-form">
+                  <label class="sr-only" for="pdfInput">选择 PDF 文件（可多选）</label>
+                  <input id="pdfInput" type="file" accept=".pdf,application/pdf" multiple required>
+                  <button id="uploadPdfBtn" class="small-button" type="submit">上传到书架</button>
+                </form>
+                <progress id="uploadProgress" class="upload-progress hidden" max="100" value="0"></progress>
+                <p id="uploadMessage" class="message" aria-live="polite"></p>
+                <ul id="uploadResults" class="upload-results hidden" aria-label="上传结果"></ul>
+              </div>
+            </section>
+          </aside>
+        </div>
+
+        <section class="panel library-panel" aria-labelledby="libraryHeading">
+          <div class="section-heading">
+            <div>
+              <div class="eyebrow">ONLINE LIBRARY</div>
+              <h2 id="libraryHeading">作品书架</h2>
+            </div>
+            <div class="library-heading-actions">
+              <button id="pixivSessionBtn" class="small-button" type="button" aria-haspopup="dialog" aria-controls="pixivSessionDialog">Pixiv 登录</button>
+              <button id="refreshWorksBtn" class="icon-button" type="button" aria-label="刷新作品书架">刷新</button>
+            </div>
+          </div>
+          <div class="library-controls">
+            <label class="sr-only" for="workSearch">按作品名称搜索</label>
+            <input id="workSearch" type="search" placeholder="搜索作品名称" autocomplete="off">
+            <label class="sr-only" for="workSort">按添加时间排序</label>
+            <select id="workSort">
+              <option value="newest">添加时间：最新优先</option>
+              <option value="oldest">添加时间：最早优先</option>
+            </select>
+          </div>
+          <p id="workSearchSummary" class="library-filter-summary" role="status"></p>
+          <div id="workList" class="work-grid">
+            <div class="empty work-empty">还没有作品</div>
+          </div>
+        </section>
+
+        <div id="tagsSidebarSlot" class="workspace-slot workspace-slot-right hidden">
+          <aside id="tagsSidebar" class="workspace-sidebar tags-sidebar panel" aria-labelledby="tagsSidebarTitle">
+            <header class="sidebar-heading">
+              <h2 id="tagsSidebarTitle">标签栏</h2>
+              <button id="tagsSidebarClose" class="icon-button" type="button" aria-label="收起标签栏">收起</button>
+            </header>
+            <p class="sidebar-hint">依次点击标签：包含（+）、排除（−）、取消。拖手柄可排序，拖作品到标签上可追加。</p>
+            <div class="library-actions">
+              <button id="newTagBtn" class="small-button" type="button">新建标签</button>
+              <button id="renameTagBtn" class="icon-button hidden" type="button">重命名标签</button>
+              <button id="deleteTagBtn" class="icon-button danger-button hidden" type="button">删除标签</button>
+            </div>
+            <div id="tagFilters" class="tag-filters" role="group" aria-label="书架标签筛选"></div>
+          </aside>
+        </div>
+      </div>
+
+      <section class="panel trash-panel" aria-labelledby="trashHeading">
+        <div class="section-heading">
+          <div>
+            <div class="eyebrow">RECYCLE BIN</div>
+            <h2 id="trashHeading">回收站 <span id="trashCount" class="section-count">0</span></h2>
+            <p class="section-note">删除的作品可以恢复；点击“永久删除”会立即清理且无法找回，请谨慎操作。</p>
+          </div>
+          <button id="refreshTrashBtn" class="icon-button" type="button" aria-label="刷新回收站">刷新</button>
+        </div>
+        <div id="trashList" class="trash-list">
+          <div class="empty">回收站为空</div>
+        </div>
+      </section>
+
+      <section class="panel tasks-panel">
+        <div class="section-heading">
+          <div>
+            <div class="eyebrow">PIPELINE</div>
+            <h2>下载任务</h2>
+            <p id="taskSummary" class="section-note">按创建时间筛选 · 正在读取任务</p>
+          </div>
+          <div class="task-toolbar">
+            <div class="task-filters" role="group" aria-label="下载任务时间筛选">
+              <button class="task-filter" type="button" data-task-filter="today" aria-pressed="false">今天</button>
+              <button class="task-filter" type="button" data-task-filter="week" aria-pressed="false">本周</button>
+              <button class="task-filter is-active" type="button" data-task-filter="all" aria-pressed="true">所有</button>
+            </div>
+            <button id="refreshTasksBtn" class="icon-button" type="button" aria-label="刷新任务">刷新</button>
+          </div>
+        </div>
+        <div id="taskList" class="task-list">
+          <div class="empty">还没有任务</div>
+        </div>
+      </section>
+    </main>
+
+    <dialog id="mobileSidebarDialog" class="mobile-sidebar-dialog"></dialog>
+
+    <dialog id="readerDialog" class="reader-dialog">
+      <header class="reader-bar">
+        <div class="reader-identity">
+          <div class="eyebrow">ONLINE READER</div>
+          <strong id="readerTitle">在线阅读</strong>
+          <span id="readerAuthor" class="reader-author"></span>
+        </div>
+        <div class="reader-actions">
+          <span id="readerProgress" class="reader-progress">-- / --</span>
+          <div class="reader-zoom" role="group" aria-label="阅读缩放" title="双指或 Ctrl + 鼠标滚轮缩放">
+            <button id="readerZoomOut" class="small-button" type="button" aria-label="缩小" title="缩小">−</button>
+            <button id="readerZoomReset" class="small-button reader-zoom-value" type="button" title="恢复适合宽度">100%</button>
+            <button id="readerZoomIn" class="small-button" type="button" aria-label="放大" title="放大">+</button>
+          </div>
+          <a id="readerSourceLink" class="small-button reader-source" target="_blank" rel="noopener">Pixiv 原作</a>
+          <a id="readerPdfLink" class="small-button hidden" target="_blank" rel="noopener">打开 PDF</a>
+          <button id="editReaderTagsBtn" class="small-button" type="button">编辑标签</button>
+          <button id="downloadWorkBtn" class="small-button" type="button">下载 PDF</button>
+          <button id="deleteWorkBtn" class="small-button danger-button" type="button">删除作品</button>
+          <button id="closeReaderBtn" class="ghost" type="button">关闭</button>
+        </div>
+      </header>
+      <div id="readerViewport" class="reader-viewport">
+        <div id="readerPages" class="reader-pages">
+          <div class="reader-loading">正在准备页面…</div>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog id="tagDialog" class="action-dialog" aria-labelledby="tagDialogTitle">
+      <form id="tagForm">
+        <div class="eyebrow">LIBRARY TAG</div>
+        <h2 id="tagDialogTitle">新建标签</h2>
+        <label for="tagNameInput">名称</label>
+        <input id="tagNameInput" type="text" maxlength="64" autocomplete="off" required>
+        <p id="tagMessage" class="message" aria-live="polite"></p>
+        <div class="dialog-actions">
+          <button id="cancelTagBtn" class="ghost" type="button">取消</button>
+          <button id="saveTagBtn" class="primary" type="submit">保存</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="workTagsDialog" class="action-dialog" aria-labelledby="workTagsHeading">
+      <form id="workTagsForm">
+        <div class="eyebrow">WORK TAGS</div>
+        <h2 id="workTagsHeading">编辑标签</h2>
+        <p id="workTagsTitle" class="dialog-note"></p>
+        <fieldset id="workTagChoices" class="work-tag-choices">
+          <legend class="sr-only">请选择作品的标签，可多选</legend>
+          <div id="workTagOptions" class="work-tag-options"></div>
+        </fieldset>
+        <p id="workTagsMessage" class="message" aria-live="polite"></p>
+        <div class="dialog-actions">
+          <button id="cancelWorkTagsBtn" class="ghost" type="button">取消</button>
+          <button id="saveWorkTagsBtn" class="primary" type="submit">保存</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="pixivSessionDialog" class="action-dialog pixiv-session-dialog" aria-labelledby="pixivSessionTitle">
+      <h2 id="pixivSessionTitle">Pixiv 登录</h2>
+      <p id="pixivSessionStatus" class="dialog-note" role="status"></p>
+      <div id="pixivLoginWindow" class="pixiv-login-window hidden">
+        <div class="pixiv-login-bar">
+          <span id="pixivLoginHost">Pixiv 官网</span>
+          <button id="pixivKeyboardBtn" class="ghost" type="button" aria-pressed="false">键盘</button>
+        </div>
+        <div class="pixiv-login-viewport">
+          <img id="pixivLoginFrame" alt="Pixiv 官网登录页面" width="480" height="620" draggable="false">
+          <textarea id="pixivKeyboard" tabindex="-1" rows="1" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" aria-label="向 Pixiv 登录窗口输入"></textarea>
+        </div>
+        <p class="pixiv-login-help">手机上先选中网页里的输入框，再点「键盘」。如果 Pixiv 要求 reCAPTCHA，请在窗口内完成。</p>
+        <p id="pixivCaptchaStatus" class="message hidden" role="status"></p>
+      </div>
+      <p id="pixivSessionMessage" class="message" aria-live="polite"></p>
+      <div class="dialog-actions">
+        <button id="clearPixivSessionBtn" class="small-button danger-button" type="button" disabled>解除关联</button>
+        <button id="closePixivSessionBtn" class="ghost" type="button">关闭</button>
+        <button id="startPixivLoginBtn" class="primary" type="button" disabled>重新打开</button>
+      </div>
+    </dialog>
+
+    <dialog id="appearanceDialog" class="action-dialog appearance-dialog">
+      <form id="appearanceForm">
+        <div class="eyebrow">APPEARANCE</div>
+        <h2>网站背景</h2>
+        <p class="dialog-note">上传 JPG、PNG 或 WebP 图片，整站设备同步显示。最大 12 MB；图片会在 RP4 上缩放保存，原图不会进入书架。</p>
+        <label for="backgroundInput">选择背景图片</label>
+        <input id="backgroundInput" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" required>
+        <p id="appearanceMessage" class="message" aria-live="polite"></p>
+        <div class="dialog-actions">
+          <button id="resetBackgroundBtn" class="ghost" type="button">恢复默认</button>
+          <button id="closeAppearanceBtn" class="ghost" type="button">关闭</button>
+          <button id="saveBackgroundBtn" class="primary" type="submit">保存背景</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="passcodeDialog" class="action-dialog passcode-dialog">
+      <form id="passcodeForm" method="dialog">
+        <div class="eyebrow">QUICK LOGIN</div>
+        <h2>口令登录</h2>
+        <label class="sr-only" for="passcodeInput">登录口令</label>
+        <input id="passcodeInput" type="password" inputmode="text" autocapitalize="none" autocomplete="off" spellcheck="false" minlength="4" maxlength="4" pattern="[a-z]{4}" required>
+        <p id="passcodeMessage" class="message" aria-live="polite"></p>
+        <div class="dialog-actions">
+          <button id="cancelPasscodeBtn" class="ghost" type="button">取消</button>
+          <button id="submitPasscodeBtn" class="primary" type="submit">登录</button>
+        </div>
+      </form>
+    </dialog>
+
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+    <script src="/app.js" defer></script>
+  </body>
+</html>

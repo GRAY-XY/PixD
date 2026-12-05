@@ -1,0 +1,12 @@
+[Unit]
+Description=Local socket for Pixiv account login
+
+[Socket]
+ListenStream=/run/pixiv-downloader-login.sock
+SocketUser=root
+SocketGroup=pixivdl
+SocketMode=0660
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

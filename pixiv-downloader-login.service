@@ -1,0 +1,24 @@
+[Unit]
+Description=Isolated Chromium for Pixiv account login
+After=mihomo.service
+
+[Service]
+Type=simple
+DynamicUser=true
+Environment=PLAYWRIGHT_BROWSERS_PATH=/opt/pixiv-login-browsers HOME=/tmp
+UnsetEnvironment=DEBUG PWDEBUG NODE_OPTIONS
+ExecStart=/opt/pixiv-login-venv/bin/python /opt/pixiv-downloader/pixiv_login_browser.py
+UMask=0077
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+NoNewPrivileges=true
+InaccessiblePaths=-/etc/pixiv-downloader -/var/lib/pixiv-downloader -/var/lib/pixiv-downloader-credentials -/srv/pixiv-downloader
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+IPAddressDeny=any
+IPAddressAllow=localhost
+TimeoutStopSec=10s
