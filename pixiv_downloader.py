@@ -42,7 +42,7 @@ except ImportError:  # Cover requests fall back to the original first page.
     ImageOps = None
 
 
-VERSION = "2.17.0"
+VERSION = "2.17.1"
 SESSION_COOKIE = "px_session"
 PIXIV_WEB = "https://www.pixiv.net/"
 PIXIV_SESSION_CHECK = PIXIV_WEB + "ajax/user/extra"
@@ -63,11 +63,23 @@ MAX_UPLOAD_BYTES = 512 * 1024 * 1024
 MAX_BACKGROUND_BYTES = 12 * 1024 * 1024
 MAX_BACKGROUND_PIXELS = 30_000_000
 MIN_FREE_AFTER_UPLOAD = 1024 * 1024 * 1024
-LIBRARY_BACKUP_SUFFIXES = PAGE_SUFFIXES | {".pdf"}
+LIBRARY_FILE_SUFFIXES = PAGE_SUFFIXES | {".pdf"}
 
 
 def utc_now():
     return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
+def is_library_file(name):
+    return (
+        not name.startswith(".")
+        and "\\" not in name
+        and (
+            Path(name).suffix.lower() in LIBRARY_FILE_SUFFIXES
+            or name in {"meta.json", "ugoira-meta.json"}
+            or re.fullmatch(r"(?:ugoira_\d+\.zip|\d+_p\d+\.[A-Za-z0-9]{1,5})", name) is not None
+        )
+    )
 
 
 def atomic_json(path, data, mode=0o640):
@@ -1253,7 +1265,22 @@ class ApiHandler(BaseHTTPRequestHandler):
         except (OSError, ValueError, TypeError, json.JSONDecodeError):
             return None
 
-    def _list_works(self):
+    @staticmethod
+    def _work_storage_bytes(folder):
+        total = 0
+        with os.scandir(folder) as entries:
+            for entry in entries:
+                if not is_library_file(entry.name):
+                    continue
+                try:
+                    info = entry.stat(follow_symlinks=False)
+                except FileNotFoundError:
+                    continue
+                if stat.S_ISREG(info.st_mode):
+                    total += info.st_size
+        return total
+
+    def _list_works(self, include_storage=False):
         root = self.server.config.download_root.resolve()
         folders = {path.parent.resolve() for path in root.rglob("meta.json")}
         folders.update(path.parent.resolve() for path in root.rglob("*.pdf"))
@@ -1266,6 +1293,11 @@ class ApiHandler(BaseHTTPRequestHandler):
                 continue
             record = self._work_record(folder)
             if record:
+                if include_storage:
+                    try:
+                        record["storage_bytes"] = self._work_storage_bytes(folder)
+                    except OSError:
+                        record["storage_bytes"] = None
                 items.append(record)
         return sorted(items, key=lambda item: item["downloaded_at"] or item["modified_at"], reverse=True)
 
@@ -1573,15 +1605,9 @@ class ApiHandler(BaseHTTPRequestHandler):
                 and not (folder / name).is_symlink()
             )
             for name in sorted(files):
-                if name.startswith(".") or "\\" in name:
+                if not is_library_file(name):
                     continue
                 path = folder / name
-                if (
-                    path.suffix.lower() not in LIBRARY_BACKUP_SUFFIXES
-                    and name not in {"meta.json", "ugoira-meta.json"}
-                    and not re.fullmatch(r"(?:ugoira_\d+\.zip|\d+_p\d+\.[A-Za-z0-9]{1,5})", name)
-                ):
-                    continue
                 info = path.stat(follow_symlinks=False)
                 if stat.S_ISREG(info.st_mode):
                     entries.append((path, info))
@@ -2075,7 +2101,7 @@ class ApiHandler(BaseHTTPRequestHandler):
             return
         if path == "/api/v1/works":
             tags, assignments = self.server.tag_store.snapshot()
-            works = self._list_works()
+            works = self._list_works(include_storage=True)
             for work in works:
                 ids = assignments.get(work["id"], [])
                 work["tag_ids"] = ids

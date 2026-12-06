@@ -39,6 +39,8 @@
           </div>
         </div>
         <div class="topbar-actions">
+          <button id="pixivSessionBtn" class="ghost" type="button" aria-haspopup="dialog" aria-controls="pixivSessionDialog">Pixiv 登录</button>
+          <a class="ghost" href="/api/v1/library-backup" download>下载备份</a>
           <button id="appearanceBtn" class="ghost" type="button">背景设置</button>
           <button id="forgetTokenBtn" class="ghost" type="button">退出</button>
         </div>
@@ -79,7 +81,7 @@
               </article>
               <article class="status-card">
                 <span class="status-label">作品书架</span>
-                <strong id="workCount">0</strong>
+                <strong id="workCount">--</strong>
                 <span id="workDetail" class="status-detail">正在读取书架</span>
               </article>
             </section>
@@ -125,11 +127,7 @@
               <div class="eyebrow">ONLINE LIBRARY</div>
               <h2 id="libraryHeading">作品书架</h2>
             </div>
-            <div class="library-heading-actions">
-              <button id="pixivSessionBtn" class="small-button" type="button" aria-haspopup="dialog" aria-controls="pixivSessionDialog">Pixiv 登录</button>
-              <a class="small-button" href="/api/v1/library-backup" download>下载备份</a>
-              <button id="refreshWorksBtn" class="icon-button" type="button" aria-label="刷新作品书架">刷新</button>
-            </div>
+            <button id="refreshWorksBtn" class="icon-button" type="button" aria-label="刷新作品书架">刷新</button>
           </div>
           <div class="library-controls">
             <label class="sr-only" for="workSearch">按作品名称搜索</label>

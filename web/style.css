@@ -144,7 +144,7 @@ input:focus, select:focus { border-color: var(--cyan); box-shadow: 0 0 0 3px rgb
 .ghost:hover, .icon-button:hover, .small-button:hover { background: rgba(255,255,255,.11); }
 .icon-button { flex-shrink: 0; padding: 8px 11px; color: var(--muted); font-size: .78rem; white-space: nowrap; }
 .small-button { padding: 7px 10px; font-size: .76rem; }
-a.small-button { display: inline-flex; align-items: center; color: var(--text); text-decoration: none; }
+a.ghost, a.small-button { display: inline-flex; align-items: center; color: var(--text); text-decoration: none; }
 .small-button:disabled { opacity: .38; cursor: not-allowed; }
 .danger-button { color: #ffadb3; border-color: rgba(255,120,130,.3); background: rgba(255,120,130,.09); }
 .danger-button:hover { color: #fff; border-color: rgba(255,120,130,.52); background: rgba(255,120,130,.18); }
@@ -267,7 +267,6 @@ a.small-button { display: inline-flex; align-items: center; color: var(--text); 
 .section-note { margin: 7px 0 0; color: var(--muted); font-size: .8rem; }
 .section-count { color: var(--muted); font-size: .75em; font-weight: 600; }
 .library-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
-.library-heading-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .library-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin-bottom: 14px; }
 .library-controls input, .library-controls select { min-width: 0; padding: 10px 12px; }
 .tag-filters { display: flex; flex-wrap: wrap; gap: 7px; padding: 2px; }

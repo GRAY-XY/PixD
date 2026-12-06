@@ -152,6 +152,22 @@ class UploadApiTests(unittest.TestCase):
         identifier = MODULE.ApiHandler._pdf_id(".incoming/unfinished")
         self.assertEqual(self.request("GET", f"/api/v1/works/{identifier}")[0], 404)
 
+    def test_shelf_storage_counts_active_work_files(self):
+        work = self.upload("容量样例.pdf")[1]["work"]
+        folder = self.root / MODULE.ApiHandler._decode_id(work["id"])
+        image = b"original image"
+        (folder / "12345_p0.png").write_bytes(image)
+        (folder / "unfinished.pdf.part").write_bytes(b"partial")
+        deleted_id = self.upload("回收站容量.pdf")[1]["work"]["id"]
+        self.assertEqual(self.request("POST", f"/api/v1/works/{deleted_id}/delete")[0], 200)
+
+        status, data = self.request("GET", "/api/v1/works")
+        self.assertEqual(status, 200)
+        active, = json.loads(data)["works"]
+        self.assertEqual(active["id"], work["id"])
+        expected = len(PDF_BYTES) + len(image) + (folder / "meta.json").stat().st_size
+        self.assertEqual(active["storage_bytes"], expected)
+
     def test_backup_exports_work_files_trash_and_ordered_tag_assignments(self):
         _, uploaded = self.upload("书架漫画.pdf")
         work_id = uploaded["work"]["id"]

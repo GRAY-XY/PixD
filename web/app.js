@@ -320,7 +320,7 @@ function renderPixivAuth(auth) {
   const labels = { valid: '有效', invalid: '不可用', missing: '未配置', unknown: '待检测' };
   elements.authState.textContent = labels[auth.state] || labels.unknown;
   elements.authDetail.textContent = auth.checked_at ? `检测于 ${formatTime(auth.checked_at)}` :
-    auth.state === 'missing' ? '可在作品书架绑定账号' : '可手动刷新，也会随下载检测';
+    auth.state === 'missing' ? '可在页面顶部绑定账号' : '可手动刷新，也会随下载检测';
 }
 
 function renderTasks(jobs) {
@@ -621,7 +621,9 @@ function shelfPdfPageCount(work) {
 function renderWorks() {
   shelfPageObserver?.disconnect();
   shelfPageObserver = null;
-  elements.workCount.textContent = String(allWorks.length);
+  const totalBytes = allWorks.reduce((total, work) => total + (work.storage_bytes ?? NaN), 0);
+  const size = Number.isFinite(totalBytes) ? formatBytes(totalBytes).replace(' ', '') : '—';
+  elements.workCount.textContent = `${allWorks.length}/${size}`;
   elements.workDetail.textContent = allWorks.length ? `${libraryTags.length} 个标签` : '书架暂时为空';
   elements.workList.replaceChildren();
   const query = normalizeWorkName(elements.workSearch.value);
