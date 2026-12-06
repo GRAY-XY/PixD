@@ -17,6 +17,7 @@ import secrets
 import shutil
 import socket
 import ssl
+import stat
 import subprocess
 import sys
 import threading
@@ -25,6 +26,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+import zipfile
 from collections import deque
 from datetime import datetime, timezone
 from functools import lru_cache
@@ -40,7 +42,7 @@ except ImportError:  # Cover requests fall back to the original first page.
     ImageOps = None
 
 
-VERSION = "2.16.1"
+VERSION = "2.17.0"
 SESSION_COOKIE = "px_session"
 PIXIV_WEB = "https://www.pixiv.net/"
 PIXIV_SESSION_CHECK = PIXIV_WEB + "ajax/user/extra"
@@ -61,6 +63,7 @@ MAX_UPLOAD_BYTES = 512 * 1024 * 1024
 MAX_BACKGROUND_BYTES = 12 * 1024 * 1024
 MAX_BACKGROUND_PIXELS = 30_000_000
 MIN_FREE_AFTER_UPLOAD = 1024 * 1024 * 1024
+LIBRARY_BACKUP_SUFFIXES = PAGE_SUFFIXES | {".pdf"}
 
 
 def utc_now():
@@ -958,6 +961,25 @@ class Downloader:
                 self.queue.task_done()
 
 
+class ChunkedDownload:
+    def __init__(self, output):
+        self.output = output
+
+    def write(self, data):
+        if data:
+            self.output.write(f"{len(data):X}\r\n".encode("ascii"))
+            self.output.write(data)
+            self.output.write(b"\r\n")
+        return len(data)
+
+    def flush(self):
+        self.output.flush()
+
+    def finish(self):
+        self.output.write(b"0\r\n\r\n")
+        self.flush()
+
+
 class ApiHandler(BaseHTTPRequestHandler):
     server_version = "PixivDownloader/2.11"
 
@@ -1532,6 +1554,98 @@ class ApiHandler(BaseHTTPRequestHandler):
                     break
                 self.wfile.write(chunk)
 
+    @staticmethod
+    def _backup_file_signature(info):
+        return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns
+
+    @staticmethod
+    def _backup_entries(root):
+        def walk_error(error):
+            raise error
+
+        entries = []
+        for directory, children, files in os.walk(root, onerror=walk_error, followlinks=False):
+            folder = Path(directory)
+            children[:] = sorted(
+                name for name in children
+                if "\\" not in name
+                and (not name.startswith(".") or (folder == root and name == ".trash"))
+                and not (folder / name).is_symlink()
+            )
+            for name in sorted(files):
+                if name.startswith(".") or "\\" in name:
+                    continue
+                path = folder / name
+                if (
+                    path.suffix.lower() not in LIBRARY_BACKUP_SUFFIXES
+                    and name not in {"meta.json", "ugoira-meta.json"}
+                    and not re.fullmatch(r"(?:ugoira_\d+\.zip|\d+_p\d+\.[A-Za-z0-9]{1,5})", name)
+                ):
+                    continue
+                info = path.stat(follow_symlinks=False)
+                if stat.S_ISREG(info.st_mode):
+                    entries.append((path, info))
+        return entries
+
+    def _write_backup(self, archive, root, entries, tag_catalog):
+        archive.writestr("library-tags.json", json.dumps(tag_catalog, ensure_ascii=False, indent=2) + "\n")
+        flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
+        for path, info in entries:
+            signature = self._backup_file_signature(info)
+            if path.resolve(strict=True) != path:
+                raise OSError("backup source was replaced by a link")
+            with os.fdopen(os.open(path, flags), "rb") as source:
+                if self._backup_file_signature(os.fstat(source.fileno())) != signature:
+                    raise OSError("backup source changed")
+                modified = time.localtime(info.st_mtime)[:6]
+                if not 1980 <= modified[0] <= 2107:
+                    modified = (1980, 1, 1, 0, 0, 0)
+                relative = path.relative_to(root).as_posix()
+                member = zipfile.ZipInfo(f"downloads/{relative}", modified)
+                member.file_size = info.st_size
+                with archive.open(member, "w") as output:
+                    shutil.copyfileobj(source, output, length=256 * 1024)
+                if self._backup_file_signature(os.fstat(source.fileno())) != signature:
+                    raise OSError("backup source changed")
+
+    def _send_library_backup(self):
+        if not self.server.library_backup_lock.acquire(blocking=False):
+            self._json(409, {"error": "backup_busy", "message": "另一个备份正在下载，请稍后再试"})
+            return
+        try:
+            try:
+                with self.server.library_lock:
+                    root = self.server.config.download_root.resolve(strict=True)
+                    entries = self._backup_entries(root)
+                    tags, assignments = self.server.tag_store.snapshot()
+            except OSError:
+                self._json(500, {"error": "backup_unavailable", "message": "无法读取备份文件，请稍后重试"})
+                return
+
+            catalog = {"version": 2, "tags": tags, "assignments": assignments}
+            stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%SZ")
+            self.protocol_version = "HTTP/1.1"
+            self.close_connection = True
+            self.connection.settimeout(60)
+            try:
+                self.send_response(200)
+                self.send_header("Content-Type", "application/zip")
+                self.send_header("Content-Disposition", f'attachment; filename="pixd-backup-{stamp}.zip"')
+                self.send_header("Cache-Control", "private, no-store")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Transfer-Encoding", "chunked")
+                self.send_header("Connection", "close")
+                self.end_headers()
+                response = ChunkedDownload(self.wfile)
+                with zipfile.ZipFile(response, "w", allowZip64=True) as archive:
+                    self._write_backup(archive, root, entries, catalog)
+                response.finish()
+            except (OSError, RuntimeError):
+                # An incomplete chunked response is reported as a failed download.
+                self.log_error("library backup interrupted")
+        finally:
+            self.server.library_backup_lock.release()
+
     def _json(self, status, payload, extra_headers=None):
         body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
         self._headers(status)
@@ -1915,6 +2029,9 @@ class ApiHandler(BaseHTTPRequestHandler):
             self._json(200, {"authenticated": authenticated})
             return
         if not self._guard():
+            return
+        if path == "/api/v1/library-backup":
+            self._send_library_backup()
             return
         if path == "/api/v1/pixiv-session":
             if not self._session_authorized():
@@ -2300,6 +2417,7 @@ class ApiServer(ThreadingHTTPServer):
         self.sessions = {}
         self.login_failures = {}
         self.library_lock = threading.RLock()
+        self.library_backup_lock = threading.Lock()
         self.enqueue_lock = threading.RLock()
         self.pdf_cover_slots = threading.BoundedSemaphore(2)
         self.pdf_page_count_slots = threading.BoundedSemaphore(2)

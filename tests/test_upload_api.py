@@ -7,8 +7,10 @@ import tempfile
 import threading
 import unittest
 import urllib.parse
+import zipfile
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from PIL import Image
 
@@ -47,12 +49,12 @@ class UploadApiTests(unittest.TestCase):
         connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=3)
         request_headers = {"Authorization": f"Bearer {self.token}"}
         request_headers.update(headers or {})
-        connection.request(method, path, body=body, headers=request_headers)
-        response = connection.getresponse()
-        data = response.read()
-        status = response.status
-        connection.close()
-        return status, data
+        try:
+            connection.request(method, path, body=body, headers=request_headers)
+            response = connection.getresponse()
+            return response.status, response.read()
+        finally:
+            connection.close()
 
     def upload(self, name, body=PDF_BYTES, headers=None):
         path = "/api/v1/uploads?name=" + urllib.parse.quote(name)
@@ -149,6 +151,61 @@ class UploadApiTests(unittest.TestCase):
         self.assertEqual(json.loads(payload)["works"], [])
         identifier = MODULE.ApiHandler._pdf_id(".incoming/unfinished")
         self.assertEqual(self.request("GET", f"/api/v1/works/{identifier}")[0], 404)
+
+    def test_backup_exports_work_files_trash_and_ordered_tag_assignments(self):
+        _, uploaded = self.upload("书架漫画.pdf")
+        work_id = uploaded["work"]["id"]
+        folder_name = MODULE.ApiHandler._decode_id(work_id)
+        folder = self.root / folder_name
+        (folder / "12345_p0.png").write_bytes(b"original image")
+        (folder / "ugoira_12345.zip").write_bytes(b"original animation")
+        (folder / "credentials.txt").write_text("not a work file")
+        (folder / "download.pdf.part").write_bytes(b"unfinished download")
+        tag_store = self.server.tag_store
+        primary = tag_store.create("漫画")
+        secondary = tag_store.create("已读")
+        tag_store.reorder([secondary["id"], primary["id"]])
+        tag_store.assign(work_id, [primary["id"], secondary["id"]])
+        deleted_id = self.upload("回收站漫画.pdf")[1]["work"]["id"]
+        status, deleted = self.request("POST", f"/api/v1/works/{deleted_id}/delete")
+        self.assertEqual(status, 200)
+        trash_name = json.loads(deleted)["trash_name"]
+        incoming = self.root / ".incoming"
+        (incoming / "unpublished.pdf").write_bytes(PDF_BYTES)
+        stored_catalog = tag_store.path.read_bytes()
+
+        status, data = self.request("GET", "/api/v1/library-backup")
+        self.assertEqual(status, 200)
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            self.assertIsNone(archive.testzip())
+            self.assertEqual(archive.read(f"downloads/{folder_name}/书架漫画.pdf"), PDF_BYTES)
+            self.assertEqual(archive.read(f"downloads/{folder_name}/12345_p0.png"), b"original image")
+            self.assertEqual(archive.read(f"downloads/{folder_name}/ugoira_12345.zip"), b"original animation")
+            self.assertIn(f"downloads/{folder_name}/meta.json", archive.namelist())
+            self.assertEqual(archive.read(f"downloads/.trash/{trash_name}/回收站漫画.pdf"), PDF_BYTES)
+            self.assertNotIn(f"downloads/{folder_name}/credentials.txt", archive.namelist())
+            self.assertNotIn(f"downloads/{folder_name}/download.pdf.part", archive.namelist())
+            self.assertNotIn("downloads/.incoming/unpublished.pdf", archive.namelist())
+            exported = json.loads(archive.read("library-tags.json"))
+            self.assertEqual(exported, json.loads(stored_catalog))
+            self.assertEqual([tag["name"] for tag in exported["tags"]], ["已读", "漫画"])
+        self.assertEqual(tag_store.path.read_bytes(), stored_catalog)
+        self.assertEqual(self.request("GET", "/api/v1/library-backup", headers={"Authorization": ""})[0], 401)
+
+    def test_backup_reports_a_changed_file_as_an_interrupted_download(self):
+        pdf = self.root / "example.pdf"
+        pdf.write_bytes(PDF_BYTES)
+        snapshot = MODULE.ApiHandler._backup_entries
+
+        def replace_after_snapshot(root):
+            entries = snapshot(root)
+            pdf.write_bytes(PDF_BYTES + b"new version")
+            return entries
+
+        with patch.object(MODULE.ApiHandler, "_backup_entries", side_effect=replace_after_snapshot):
+            with self.assertRaises(http.client.IncompleteRead):
+                self.request("GET", "/api/v1/library-backup")
+        self.assertEqual(self.request("GET", "/api/v1/library-backup")[0], 200)
 
     def test_pdf_reader_assets_are_served_from_fixed_paths(self):
         vendor = Path(self.temp.name) / "vendor"
