@@ -42,7 +42,7 @@ except ImportError:  # Cover requests fall back to the original first page.
     ImageOps = None
 
 
-VERSION = "2.17.1"
+VERSION = "2.17.2"
 SESSION_COOKIE = "px_session"
 PIXIV_WEB = "https://www.pixiv.net/"
 PIXIV_SESSION_CHECK = PIXIV_WEB + "ajax/user/extra"
@@ -2027,8 +2027,7 @@ class ApiHandler(BaseHTTPRequestHandler):
             self._static(self.server.config.web_root / path.lstrip("/"), "text/javascript; charset=utf-8")
             return
         if path == "/favicon.ico":
-            self.send_response(204)
-            self.end_headers()
+            self._static(self.server.config.web_root / "favicon.ico", "image/vnd.microsoft.icon")
             return
         if path == "/api/v1/appearance":
             if not self._guard(require_auth=False):

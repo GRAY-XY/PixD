@@ -28,6 +28,7 @@ install -d -o pixivdl -g pixivdl -m 0750 /var/lib/pixiv-downloader/covers
 install -o root -g root -m 0755 "$SOURCE_DIR/pixiv_downloader.py" /opt/pixiv-downloader/pixiv_downloader.py
 install -o root -g root -m 0644 "$SOURCE_DIR/pixiv_login_browser.py" /opt/pixiv-downloader/pixiv_login_browser.py
 install -o root -g root -m 0644 "$SOURCE_DIR/web/index.html" /opt/pixiv-downloader/web/index.html
+install -o root -g root -m 0644 "$SOURCE_DIR/web/favicon.ico" /opt/pixiv-downloader/web/favicon.ico
 install -o root -g root -m 0644 "$SOURCE_DIR/web/app.js" /opt/pixiv-downloader/web/app.js
 install -o root -g root -m 0644 "$SOURCE_DIR/web/style.css" /opt/pixiv-downloader/web/style.css
 install -o root -g root -m 0644 "$SOURCE_DIR/web/vendor/pdf.mjs" /opt/pixiv-downloader/web/vendor/pdf.mjs
